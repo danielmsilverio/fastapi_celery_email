@@ -1,0 +1,24 @@
+services:
+  redis:
+    image: "redis:latest"
+    ports:
+      - "6379:6379"
+
+  web:
+    build: .
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - redis
+    ports:
+      - "8000:8000"
+
+  worker:
+    build: .
+    # Use poetry to ensure celery binary is available from the virtualenv
+    command: [ "poetry", "run", "celery", "-A", "fastapi_celery_email.celery_app.celery_app", "worker", "--loglevel=info", "--concurrency=4" ]
+    environment:
+      # Must match the web service so they use the same broker/backend DB
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - redis

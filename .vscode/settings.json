@@ -1,0 +1,30 @@
+{
+    // Use Ruff for formatting and linting so it reads pyproject.toml (line-length = 120)
+    "editor.formatOnSave": true,
+    "editor.rulers": [
+        120
+    ],
+    "[python]": {
+        "editor.formatOnSave": true
+    },
+    // Ensure Ruff is enabled and not overridden by custom args
+    "ruff.lint.enable": true,
+    "ruff.format.enable": true,
+    "ruff.lint.args": [],
+    "ruff.format.args": [],
+    // Avoid other linters/formatters overriding line length (88/79/84)
+    "python.linting.enabled": false,
+    "python.linting.flake8Enabled": false,
+    "python.linting.pylintEnabled": false,
+    // If the standalone Flake8 extension is installed, either disable it or set length
+    "flake8.enabled": false,
+    "flake8.args": [
+        "--max-line-length",
+        "120"
+    ],
+    // If you have the Black extension installed, set its line length to 120 to avoid conflicts
+    "black-formatter.args": [
+        "--line-length",
+        "120"
+    ]
+}
