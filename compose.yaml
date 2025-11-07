@@ -1,24 +1,67 @@
 services:
-  redis:
-    image: "redis:latest"
+  rabbitmq:
+    image: rabbitmq:3-management
     ports:
-      - "6379:6379"
+      - "5672:5672" # AMQP
+      - "15672:15672" # Management UI
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
 
   web:
     build: .
-    environment:
-      - REDIS_URL=redis://redis:6379/0
+    env_file:
+      - .env
     depends_on:
-      - redis
+      rabbitmq:
+        condition: service_healthy
     ports:
       - "8000:8000"
+    healthcheck:
+      # Usa Python da venv para checar se o servidor HTTP está respondendo
+      test: [ "CMD-SHELL", "poetry run python -c 'import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(\"http://localhost:8000/\").status<500 else 1)'" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
 
   worker:
     build: .
     # Use poetry to ensure celery binary is available from the virtualenv
-    command: [ "poetry", "run", "celery", "-A", "fastapi_celery_email.celery_app.celery_app", "worker", "--loglevel=info", "--concurrency=4" ]
-    environment:
-      # Must match the web service so they use the same broker/backend DB
-      - REDIS_URL=redis://redis:6379/0
+    command: [ "poetry", "run", "celery", "-A", "fastapi_celery_email.celery_app.celery_app", "worker", "--loglevel=info", "--concurrency=${WORKER_CONCURRENCY:-4}" ]
+    env_file:
+      - .env
     depends_on:
-      - redis
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      # Faz um ping no próprio worker via broker (RabbitMQ)
+      test: [ "CMD-SHELL", "poetry run celery -A fastapi_celery_email.celery_app.celery_app inspect ping | grep -q pong" ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 10s
+
+  flower:
+    build: .
+    command: [ "poetry", "run", "celery", "-A", "fastapi_celery_email.celery_app.celery_app", "flower", "--port=5555" ]
+    env_file:
+      - .env
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "5555:5555"
+    healthcheck:
+      # Verifica se a UI do Flower está respondendo
+      test: [ "CMD-SHELL", "poetry run python -c 'import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(\"http://localhost:5555/\").status<500 else 1)'" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
