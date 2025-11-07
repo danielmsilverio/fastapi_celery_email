@@ -1,0 +1,18 @@
+%% Diagrama de sequência (Mermaid)
+sequenceDiagram
+    participant C as Cliente
+    participant W as FastAPI (web)
+    participant Ce as Celery (publica)
+    participant R as RabbitMQ
+    participant WK as Worker Celery
+
+    C->>W: POST /enqueue_email/{count}
+    W->>Ce: send_email.delay(to, subject, body)
+    Ce->>R: Publica mensagem (AMQP)
+    R-->>WK: Entrega (QoS/prefetch)
+    WK->>WK: Executa send_email()
+    WK-->>R: ACK (só após concluir)
+    W-->>C: 200 OK ("Enfileirado")
+
+    Note over WK: Retries com backoff/jitter em caso de falha
+    Note over R: Sem backend de resultados (fire-and-forget)

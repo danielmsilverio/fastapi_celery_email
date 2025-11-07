@@ -1,0 +1,43 @@
+%% Arquitetura geral (Mermaid)
+flowchart LR
+    Client["Cliente / CLI / Frontend"]
+    Web["FastAPI (web)"]
+    CeleryPub["Celery (publica task)"]
+    Rabbit[["RabbitMQ Broker"]]
+    subgraph Workers
+      Worker1["Worker #1"]
+      WorkerN["Worker #N"]
+    end
+    Email["Simulador de envio de e-mail"]
+
+    %% Observabilidade
+    subgraph Observabilidade
+      Flower["Flower UI"]
+      RabbitUI["RabbitMQ UI"]
+    end
+
+    Client -->|HTTP POST /enqueue_email| Web
+  Web -->|publica task| CeleryPub
+    CeleryPub -->|AMQP| Rabbit
+    Rabbit -->|consume| Worker1
+    Rabbit -->|consume| WorkerN
+    Worker1 -->|executa| Email
+    WorkerN -->|executa| Email
+
+    %% Ligações de observação/monitoramento
+  Worker1 -. "métricas/logs" .-> Flower
+  WorkerN -. "métricas/logs" .-> Flower
+  Rabbit -. "gestão" .-> RabbitUI
+
+    %% Notas úteis
+    classDef note fill:#f6f8fa,stroke:#d0d7de,color:#24292f;
+  Note1:::note
+  Note2:::note
+  Note3:::note
+  Note1["ACK tardio (task_acks_late=True): mensagem só é confirmada após executar"]
+  Note2["Prefetch 1 (worker_prefetch_multiplier=1): distribuição justa"]
+  Note3["Sem backend de resultados: foco em throughput"]
+
+  Worker1 --- Note1
+  Rabbit --- Note2
+  CeleryPub --- Note3
